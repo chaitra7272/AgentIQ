@@ -32,8 +32,8 @@ def clean_agent(df, logs):
         for col in out.select_dtypes(include=['object','string']).columns:
             out[col]=out[col].map(lambda x:x.strip() if isinstance(x,str) else x)
         out=out.replace(r'^\s*$',pd.NA,regex=True)
-    if plan.get('drop_empty_rows') is True: out=out.dropna(how='all')
-    if plan.get('drop_duplicates') is True: out=out.drop_duplicates()
+    out=out.dropna(how='all')
+    out=out.drop_duplicates()
     metrics={'original_rows':len(df),'cleaned_rows':len(out),'remaining_duplicates':int(out.duplicated().sum()),'remaining_missing':out.isna().sum().to_dict()}
     logs.append(('Validation agent',metrics))
     report=ask('You are a data quality reporting agent. Interpret these measured metrics, explain remaining issues and recommend next steps without claiming unperformed work: '+json.dumps(metrics))
