@@ -10,19 +10,21 @@ import json, io, os
 st.set_page_config(page_title='AgentIQ', page_icon='🤖', layout='wide')
 st.title('AgentIQ | Intelligent Data & Document Assistant')
 key = st.sidebar.text_input('Gemini API key', type='password', value=os.getenv('GEMINI_API_KEY',''))
-model = st.sidebar.text_input('Gemini model', 'gemini-2.5-flash')
+model = st.sidebar.text_input('Gemini model', 'gemini-3.5-flash-lite')
 page = st.sidebar.radio('Workspace', ['Dashboard','Data Pipeline Agents','RAG Document Scanner','Multimodal Assistant'])
 def client():
     if not key: raise ValueError('Enter your Gemini API key in the sidebar.')
     return genai.Client(api_key=key)
 def ask(prompt, media=None):
-    return client().models.generate_content(model=model, contents=[prompt, media] if media else prompt).text
+    with client() as ai:
+        return ai.models.generate_content(model=model, contents=[prompt, media] if media else prompt).text
 
 def clean_agent(df, logs):
     profile = {'rows':len(df),'columns':list(df.columns),'missing':df.isna().sum().to_dict(),'duplicates':int(df.duplicated().sum()),'types':df.dtypes.astype(str).to_dict()}
     logs.append(('Inspection agent', profile))
     prompt = 'Choose a conservative cleaning plan for this dataset profile. Return JSON only. Never invent values. Allowed keys: drop_duplicates (boolean), trim_whitespace (boolean), drop_empty_rows (boolean). Profile: '+json.dumps(profile)
-    response=client().models.generate_content(model=model,contents=prompt,config=types.GenerateContentConfig(response_mime_type='application/json'))
+    with client() as ai:
+        response=ai.models.generate_content(model=model,contents=prompt,config=types.GenerateContentConfig(response_mime_type='application/json'))
     plan=json.loads(response.text)
     logs.append(('Cleaning agent: selected tools',plan))
     out=df.copy()
