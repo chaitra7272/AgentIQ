@@ -1,0 +1,5 @@
+# AgentIQ MVP
+Windows: install Python 3.11 or 3.12 from python.org if needed. Extract ZIP, double-click run_windows.bat. Enter Gemini API key from https://aistudio.google.com/apikey in sidebar. If the default model is unavailable, enter a model enabled for your key.
+Codespaces alternative: upload extracted files to a repository, open Codespaces, run `pip install -r requirements.txt` then `streamlit run app.py --server.address 0.0.0.0` and open forwarded port 8501.
+Demo: run pipeline on sample.csv; show AI cleaning plan and validation metrics. Upload a text PDF and ask a question; show retrieved pages. Upload an image or MP3/WAV and ask for explanation. Dashboard explains architecture.
+Pipeline is a bounded agentic workflow: deterministic inspection/validation tools, LLM planning and reporting. RAG uses local TF-IDF vectors (not dense embeddings or a vector database). OCR is not implemented. Only CSV input. API calls require internet, valid key and quota. Do not upload sensitive data. No API key is stored in source.
