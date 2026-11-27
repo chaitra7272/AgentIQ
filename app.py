@@ -41,11 +41,58 @@ def clean_agent(df, logs):
     return out,logs
 
 if page=='Dashboard':
-    st.markdown('### Three GenAI capabilities in one workspace')
-    a,b,c=st.columns(3)
-    a.metric('Pipeline stages',4); b.metric('Document retrieval','RAG'); c.metric('Input modalities',3)
-    st.markdown('**Pipeline:** inspect → AI selects cleaning tools → validate → AI report.\n\n**RAG:** PDF extraction → chunking → TF-IDF vector retrieval → grounded Gemini answer.\n\n**Multimodal:** text, image and audio → Gemini → response.')
-    st.info('Enter your API key in the sidebar and choose a module. Use non-sensitive demo files only.')
+    st.caption('INTELLIGENT WORKSPACE / GENERATIVE AI')
+    st.markdown('## Welcome to AgentIQ')
+    st.markdown('Automate your data, unlock document insights and interact with multimodal AI in one unified workspace.')
+
+    st.divider()
+
+    a,b,c = st.columns(3)
+    a.metric('Pipeline stages', '04')
+    b.metric('AI capabilities', '03')
+    c.metric('Retrieval engine', 'RAG')
+
+    st.markdown('### Explore your workspace')
+
+    a,b,c = st.columns(3)
+
+    with a:
+        with st.container(border=True):
+            st.markdown('### 📊 Data Pipeline')
+            st.write('Automated inspection, cleaning, validation and intelligent reporting.')
+            st.caption('MULTI-AGENT WORKFLOW')
+
+    with b:
+        with st.container(border=True):
+            st.markdown('### 📄 Document Scanner')
+            st.write('Upload documents and get grounded answers with source references.')
+            st.caption('RETRIEVAL-AUGMENTED GENERATION')
+
+    with c:
+        with st.container(border=True):
+            st.markdown('### 🧠 Multimodal AI')
+            st.write('Analyze images, understand audio and ask questions using Gemini.')
+            st.caption('MULTIMODAL INTELLIGENCE')
+
+    st.divider()
+    st.markdown('### System architecture')
+
+    st.graphviz_chart('''
+    digraph {
+        rankdir=LR;
+        node [shape=box, style="rounded,filled", fillcolor="#EFF4FB", color="#2563EB", fontname="Arial"];
+        User -> AgentIQ;
+        AgentIQ -> "Data Agents";
+        AgentIQ -> "RAG Engine";
+        AgentIQ -> "Multimodal AI";
+        "Data Agents" -> Gemini;
+        "RAG Engine" -> Gemini;
+        "Multimodal AI" -> Gemini;
+        Gemini -> Results;
+    }
+    ''')
+
+    st.info('Select a module from the sidebar to begin. Use non-sensitive demonstration files only.')
 elif page=='Data Pipeline Agents':
     st.header('Data Pipeline Agents')
     f=st.file_uploader('Upload CSV',type=['csv'])
@@ -58,6 +105,19 @@ elif page=='Data Pipeline Agents':
                     st.session_state['pipeline']=(out,logs,f.name)
             if 'pipeline' in st.session_state and st.session_state['pipeline'][2]==f.name:
                 out,logs,_=st.session_state['pipeline']
+                st.markdown('### Data Quality Overview')
+                a,b,c,d = st.columns(4)
+                a.metric('Original rows', len(df))
+                b.metric('Cleaned rows', len(out), int(len(out)-len(df)))
+                c.metric('Duplicates remaining', int(out.duplicated().sum()))
+                d.metric('Missing values', int(out.isna().sum().sum()))
+
+                comparison = pd.DataFrame({
+                    'Before': [int(df.duplicated().sum()), int(df.isna().sum().sum())],
+                    'After': [int(out.duplicated().sum()), int(out.isna().sum().sum())]
+                }, index=['Duplicates','Missing values'])
+                st.bar_chart(comparison)
+                st.markdown('### Agent Execution Details')
                 for name,result in logs:
                     with st.expander(name,expanded=True):
                         if isinstance(result,dict): st.json(result)
