@@ -19,4 +19,4 @@ dependencies = [
 [tool.setuptools]
 # Listed explicitly: the folder also holds docs/, samples/ and tests/, which setuptools would
 # otherwise try to discover as packages.
-py-modules = ["app", "cleaning", "retrieval", "media", "store"]
+py-modules = ["app", "agent_services", "cleaning", "retrieval", "media", "store", "uploads"]

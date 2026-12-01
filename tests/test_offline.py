@@ -9,9 +9,11 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 import numpy as np
 import pandas as pd
+import pymupdf
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,6 +21,8 @@ import store  # noqa: E402
 from cleaning import clean_frame, sanitize_plan  # noqa: E402
 from media import prepare_image  # noqa: E402
 from retrieval import chunk_pages, top_k  # noqa: E402
+from uploads import file_route, validate_upload  # noqa: E402
+from agent_services import suggest_cleaning_plan  # noqa: E402
 
 
 class CleaningTests(unittest.TestCase):
@@ -60,6 +64,67 @@ class RetrievalTests(unittest.TestCase):
     def test_top_k_ranks_by_cosine(self):
         m = np.eye(3, dtype=np.float32)
         self.assertEqual(top_k(np.array([0, 1, 0], dtype=np.float32), m, 2)[0][0], 1)
+
+    def test_top_k_rejects_bad_dimensions(self):
+        with self.assertRaisesRegex(ValueError, 'dimensions do not match'):
+            top_k(np.ones(2, dtype=np.float32), np.eye(3, dtype=np.float32))
+
+    def test_chunk_settings_control_size_and_overlap(self):
+        words = ' '.join(f't{i}' for i in range(240))
+        chunks = chunk_pages([(1, words)], chunk_words=100, overlap_words=20)
+        self.assertTrue(all(len(text.split()) <= 100 for _, text in chunks))
+        self.assertEqual(chunks[0][1].split()[-20:], chunks[1][1].split()[:20])
+        with self.assertRaises(ValueError):
+            chunk_pages([(1, words)], chunk_words=20, overlap_words=20)
+
+
+class UploadTests(unittest.TestCase):
+    def test_file_router_and_valid_csv(self):
+        self.assertEqual(file_route('records.CSV'), 'csv')
+        self.assertEqual(validate_upload('records.csv', b'name,count\nAsha,2\n')[0], 'csv')
+
+    def test_rejects_empty_unsupported_and_malformed_csv(self):
+        for filename, data in [('a.pdf', b''), ('a.exe', b'x'), ('a.csv', b'\xff\xfe')]:
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                validate_upload(filename, data)
+
+    def test_rejects_invalid_pdf_and_media_headers(self):
+        for filename, data in [('bad.pdf', b'%PDF-not really'), ('bad.mp4', b'not a video')]:
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                validate_upload(filename, data)
+
+    def test_accepts_real_pdf_and_checks_image_extension(self):
+        pdf = pymupdf.open()
+        pdf.new_page()
+        raw_pdf = pdf.tobytes()
+        pdf.close()
+        self.assertEqual(validate_upload('one.pdf', raw_pdf)[0], 'pdf')
+        image = io.BytesIO()
+        Image.new('RGB', (4, 4)).save(image, format='PNG')
+        self.assertEqual(validate_upload('one.png', image.getvalue())[2], 'image/png')
+        with self.assertRaisesRegex(ValueError, 'extension is .jpg'):
+            validate_upload('wrong.jpg', image.getvalue())
+
+
+class GeminiServiceTests(unittest.TestCase):
+    def test_cleaning_plan_is_sanitized(self):
+        ai = Mock()
+        ai.models.generate_content.return_value.text = '{"drop_duplicates": false, "trim_whitespace": true, "extra": true}'
+        plan = suggest_cleaning_plan(ai, 'mock-model', {'rows': 2})
+        self.assertEqual(plan, {'trim_whitespace': True, 'drop_empty_rows': True, 'drop_duplicates': False})
+        ai.models.generate_content.assert_called_once()
+
+    def test_gemini_error_propagates_for_route_ui_to_display(self):
+        ai = Mock()
+        ai.models.generate_content.side_effect = RuntimeError('mock API unavailable')
+        with self.assertRaisesRegex(RuntimeError, 'mock API unavailable'):
+            suggest_cleaning_plan(ai, 'mock-model', {'rows': 2})
+
+    def test_invalid_gemini_json_has_actionable_error(self):
+        ai = Mock()
+        ai.models.generate_content.return_value.text = 'not json'
+        with self.assertRaisesRegex(ValueError, 'invalid cleaning plan'):
+            suggest_cleaning_plan(ai, 'mock-model', {'rows': 2})
 
 
 class StoreTests(unittest.TestCase):

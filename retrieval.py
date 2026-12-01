@@ -48,15 +48,18 @@ def _recursive_split(text, max_words=STEP_WORDS, separators=SPLIT_SEPARATORS):
     return result
 
 
-def chunk_pages(pages):
-    """Return page-tagged recursive chunks with a 40-word overlap between chunks."""
+def chunk_pages(pages, chunk_words=CHUNK_WORDS, overlap_words=OVERLAP_WORDS):
+    """Return page-tagged recursive chunks; overlap is configurable and bounded."""
+    if chunk_words < 2 or overlap_words < 0 or overlap_words >= chunk_words:
+        raise ValueError('Chunk size must be at least 2 words and overlap must be smaller than chunk size.')
+    core_words = chunk_words - overlap_words
     chunks = []
     for page_no, text in pages:
-        cores = _recursive_split(text)
+        cores = _recursive_split(text, max_words=core_words)
         previous_words = []
         for core in cores:
             words = core.split()
-            part = previous_words[-OVERLAP_WORDS:] + words
+            part = previous_words[-overlap_words:] + words if overlap_words else words
             chunks.append((page_no, ' '.join(part)))
             previous_words = words
     return chunks
@@ -79,6 +82,12 @@ def embed_texts(ai, texts, task_type):
 
 
 def top_k(query_vec, doc_matrix, k=4):
+    if k < 1:
+        raise ValueError('k must be at least 1.')
+    if doc_matrix.ndim != 2 or query_vec.ndim != 1 or doc_matrix.shape[1] != query_vec.shape[0]:
+        raise ValueError('Query and document embedding dimensions do not match.')
+    if doc_matrix.shape[0] == 0:
+        return []
     scores = doc_matrix @ query_vec
     order = np.argsort(-scores)[:k]
     return [(int(i), float(scores[i])) for i in order]
