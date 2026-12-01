@@ -45,8 +45,17 @@ class CleaningTests(unittest.TestCase):
 class RetrievalTests(unittest.TestCase):
     def test_chunking_overlap(self):
         chunks = chunk_pages([(1, ' '.join(f'w{i}' for i in range(500))), (2, '')])
-        self.assertEqual([len(t.split()) for _, t in chunks], [220, 220, 140])
+        self.assertEqual([len(t.split()) for _, t in chunks], [180, 220, 180])
+        self.assertEqual(chunks[0][1].split()[-40:], chunks[1][1].split()[:40])
         self.assertTrue(all(p == 1 for p, _ in chunks))
+
+    def test_recursive_chunking_prefers_paragraph_boundaries(self):
+        paragraph = ' '.join(f'a{i}' for i in range(170))
+        second = ' '.join(f'b{i}' for i in range(170))
+        chunks = chunk_pages([(3, paragraph + '\n\n' + second)])
+        self.assertEqual(len(chunks), 2)
+        self.assertTrue(chunks[0][1].startswith('a0'))
+        self.assertIn('b0', chunks[1][1])
 
     def test_top_k_ranks_by_cosine(self):
         m = np.eye(3, dtype=np.float32)
