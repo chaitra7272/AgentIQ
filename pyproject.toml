@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentiq"
+version = "0.1.0"
+description = "Streamlit workspace for data cleaning, document Q&A and multimodal questions with Gemini"
+requires-python = ">=3.11"
+dependencies = [
+    "streamlit>=1.40,<2",
+    "pandas>=2.2,<3",
+    "pymupdf>=1.24,<2",
+    "numpy>=1.26",
+    "pillow>=10,<12",
+    "google-genai>=1.0,<2",
+]
+
+[tool.setuptools]
+# Listed explicitly: the folder also holds docs/, samples/ and tests/, which setuptools would
+# otherwise try to discover as packages.
+py-modules = ["app", "cleaning", "retrieval", "media", "store"]

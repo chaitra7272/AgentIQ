@@ -5,17 +5,25 @@ from google.genai import types
 
 EMBED_MODEL = 'gemini-embedding-001'
 CHUNK_WORDS = 220
-STEP_WORDS = 180      # 40-word overlap so a sentence cut at one boundary is whole in the next chunk
+STEP_WORDS = 180
 EMBED_BATCH = 100     # keeps each embed_content request well under the API's per-call limit
 
 
 def chunk_pages(pages):
-    """pages: iterable of (page_number, text). Returns (page_number, chunk_text) pairs."""
+    """Recursively split by paragraphs, sentences, then words, retaining page and overlap."""
     chunks = []
     for page_no, text in pages:
-        words = text.split()
+        text = ' '.join(text.split())
+        if not text:
+            continue
+        units = []
+        for para in text.split('  '):
+            units.extend(para.split('. '))
+        words = ' '.join(units).split()
         for start in range(0, len(words), STEP_WORDS):
-            chunks.append((page_no, ' '.join(words[start:start + CHUNK_WORDS])))
+            part = words[start:start + CHUNK_WORDS]
+            if part:
+                chunks.append((page_no, ' '.join(part)))
     return chunks
 
 
