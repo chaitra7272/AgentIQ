@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentIQ Local Run</title>
+<style>
+:root{
+  --bg:#f7f6f2; --surface:#ffffff; --ink:#1d1f1c; --muted:#5d625a; --line:#cfcdc4;
+  --accent:#2563eb; --accent-soft:#e8effc; --code:#efede6; --ok:#2e7d32; --ok-bg:#e5f3e6; --fix:#a86400; --fix-bg:#fbf0dc;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141613; --surface:#1d201c; --ink:#e7e8e3; --muted:#a2a79e; --line:#3d423b;
+    --accent:#8fb4ff; --accent-soft:#1e2a44; --code:#262a25; --ok:#86c98b; --ok-bg:#1f3321; --fix:#e7b462; --fix-bg:#3a2d16;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141613; --surface:#1d201c; --ink:#e7e8e3; --muted:#a2a79e; --line:#3d423b;
+  --accent:#8fb4ff; --accent-soft:#1e2a44; --code:#262a25; --ok:#86c98b; --ok-bg:#1f3321; --fix:#e7b462; --fix-bg:#3a2d16;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:1.9rem;margin:0 0 6px}
+h2{font-size:1.3rem;margin:40px 0 10px}
+.lede{color:var(--muted)}
+code,pre{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.87em}
+code{background:var(--code);padding:1px 5px;border-radius:4px;word-break:break-all}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;white-space:pre-wrap;line-height:1.5;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tag{font-size:.78rem;font-weight:700;padding:1px 8px;border-radius:999px}
+.ok{color:var(--ok);background:var(--ok-bg)}
+.fix{color:var(--fix);background:var(--fix-bg)}
+ol li,ul li{margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+
+<h1>AgentIQ: local run</h1>
+<p class="lede">Commands run on this machine, what each returned, the errors found and fixed, and where every output is saved. The app runs at <code>http://127.0.0.1:8501</code>.</p>
+
+<h2>Where things are</h2>
+<table>
+<tr><th>What</th><th>Path</th></tr>
+<tr><td>App</td><td><code>E:\college_projects\nlp\AgentIQ\app.py</code></td></tr>
+<tr><td>Cleaning rules</td><td><code>E:\college_projects\nlp\AgentIQ\cleaning.py</code></td></tr>
+<tr><td>Retrieval (chunks, embeddings, top-k)</td><td><code>E:\college_projects\nlp\AgentIQ\retrieval.py</code></td></tr>
+<tr><td>Image preparation</td><td><code>E:\college_projects\nlp\AgentIQ\media.py</code></td></tr>
+<tr><td>Stored embeddings and questions (SQLite)</td><td><code>E:\college_projects\nlp\AgentIQ\store\agentiq.sqlite</code></td></tr>
+<tr><td>Server log</td><td><code>E:\college_projects\nlp\AgentIQ\logs\streamlit.log</code></td></tr>
+<tr><td>Sample PDF</td><td><code>E:\college_projects\nlp\AgentIQ\samples\small_farm_guide.pdf</code></td></tr>
+<tr><td>Sample CSV</td><td><code>E:\college_projects\nlp\AgentIQ\sample.csv</code></td></tr>
+<tr><td>Offline tests</td><td><code>E:\college_projects\nlp\AgentIQ\tests\test_offline.py</code></td></tr>
+<tr><td>Cleaned CSV</td><td>Not saved to disk. Use the <em>Download cleaned CSV</em> button; it goes to your browser's download folder.</td></tr>
+<tr><td>Environment template</td><td><code>E:\college_projects\nlp\AgentIQ\.env.example</code></td></tr>
+</table>
+
+<h2>Commands and results</h2>
+<table>
+<tr><th>Command or check</th><th>What it does</th><th>Result</th></tr>
+<tr><td><code>python -m py_compile app.py cleaning.py retrieval.py media.py store.py</code></td><td>Checks that every file is valid Python</td><td><span class="tag ok">OK</span></td></tr>
+<tr><td><code>python -m pyflakes *.py</code></td><td>Finds unused names and similar mistakes</td><td><span class="tag ok">no warnings</span></td></tr>
+<tr><td><code>python -m unittest tests.test_offline -v</code></td><td>Runs 8 offline tests: cleaning, blank rows, plan checks, chunking, ranking, storage round trip, image resize, bad image</td><td><span class="tag ok">8 of 8 passed</span></td></tr>
+<tr><td>Headless page check (Streamlit AppTest)</td><td>Opens each of the 4 pages and records any exception</td><td><span class="tag ok">no exceptions on any page</span></td></tr>
+<tr><td>Data pipeline on <code>sample.csv</code> (live Gemini)</td><td>Profiles the CSV, asks Gemini for a plan, cleans, validates, writes a report</td><td><span class="tag ok">6 rows in, 5 out; report written</span>. The blank-row bug below was found here.</td></tr>
+<tr><td>Index <code>small_farm_guide.pdf</code> (live Gemini)</td><td>Extracts text, chunks it, embeds the chunks, saves them</td><td><span class="tag ok">2 chunks, 3072-dimension vectors, saved</span></td></tr>
+<tr><td>Question: "When should groundnut be sown?" (live Gemini)</td><td>Embeds the question and ranks chunks by cosine similarity</td><td><span class="tag ok">page 2 score 0.7697; page 1 score 0.6223</span></td></tr>
+<tr><td>Image preparation and one multimodal call (live Gemini)</td><td>Prepares a 1200×900 test image, sends it to the model</td><td><span class="tag ok">prepared JPEG; model answered</span></td></tr>
+<tr><td><code>python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501</code></td><td>Starts the app on this machine only</td><td><span class="tag ok">HTTP 200 at http://127.0.0.1:8501</span></td></tr>
+</table>
+
+<h2>Errors found and fixed</h2>
+<table>
+<tr><th>Error</th><th>Where it was</th><th>Fix</th></tr>
+<tr><td><span class="tag fix">Blank row got invented numbers</span><br>When the model chose <code>drop_empty_rows: false</code>, a fully blank row was kept and then filled with the column median.</td><td><code>cleaning.py</code>, <code>_impute_numeric</code></td><td>Median filling now skips rows that have no values at all. A test checks this (<code>test_fully_blank_row_is_not_filled</code>).</td></tr>
+<tr><td><span class="tag fix">App reachable from the network</span><br>The first server listened on all interfaces, and its log showed an External URL.</td><td>How the server was started</td><td>Restarted with <code>--server.address 127.0.0.1</code>. The log now shows only the local URL.</td></tr>
+</table>
+<p>No other errors came up in the page checks, the tests, or the live calls.</p>
+
+<h2>Outputs produced by this run</h2>
+<ul>
+<li><code>store\agentiq.sqlite</code>: the embedded test PDF, its chunks, and the groundnut question with its ranked pages.</li>
+<li><code>logs\streamlit.log</code>: server output. It is not committed.</li>
+<li><code>samples\small_farm_guide.pdf</code>: the test PDF, so the steps can be repeated.</li>
+</ul>
+
+<h2>Run it again</h2>
+<pre>cd E:\college_projects\nlp\AgentIQ
+python -m pip install -r requirements.txt
+python -m unittest tests.test_offline -v
+
+# PowerShell: set the key for this window only
+$env:GEMINI_API_KEY = "your-key"
+python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501</pre>
+
+<h2>Still open</h2>
+<ul>
+<li>The branch <code>feature/embeddings-store-cleaning</code> is local only. GitHub refused the push (403), so it needs write access or a fork.</li>
+<li>Audio files are sent to Gemini without preprocessing.</li>
+<li>The app does not read <code>.env</code> automatically. Set the environment variable, or add <code>python-dotenv</code>.</li>
+</ul>
+
+</main>
+</body>
+</html>

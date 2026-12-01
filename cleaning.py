@@ -37,11 +37,14 @@ def _numeric_text_columns(df):
 
 
 def _impute_numeric(df):
+    # A fully blank row is kept only if the plan says so; filling it would invent a whole record.
+    has_any_value = df.notna().any(axis=1)
     out, filled = df.copy(), {}
     for col in df.select_dtypes(include='number').columns:
-        missing = int(out[col].isna().sum())
+        target = out[col].isna() & has_any_value
+        missing = int(target.sum())
         if missing and out[col].notna().any():
-            out[col] = out[col].fillna(out[col].median())
+            out.loc[target, col] = out[col].median()
             filled[col] = missing
     return out, filled
 
