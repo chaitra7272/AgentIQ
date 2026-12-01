@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentIQ Gen AI Flow</title>
+<style>
+:root{
+  --bg:#f7f6f2; --surface:#ffffff; --ink:#1d1f1c; --muted:#5d625a; --line:#cfcdc4;
+  --accent:#2563eb; --accent-soft:#e8effc; --code:#efede6;
+  --warn-bg:#fbf0dc; --warn:#a86400;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141613; --surface:#1d201c; --ink:#e7e8e3; --muted:#a2a79e; --line:#3d423b;
+    --accent:#8fb4ff; --accent-soft:#1e2a44; --code:#262a25; --warn-bg:#3a2d16; --warn:#e7b462;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141613; --surface:#1d201c; --ink:#e7e8e3; --muted:#a2a79e; --line:#3d423b;
+  --accent:#8fb4ff; --accent-soft:#1e2a44; --code:#262a25; --warn-bg:#3a2d16; --warn:#e7b462;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 8px}
+h2{font-size:1.3rem;margin:44px 0 10px}
+.lede{color:var(--muted)}
+code,pre{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.88em}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;white-space:pre-wrap;line-height:1.5}
+table{border-collapse:collapse;width:100%;font-size:.94rem;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+ol li,ul li{margin:6px 0}
+.note{background:var(--warn-bg);color:var(--ink);border-left:3px solid var(--warn);padding:10px 14px;border-radius:6px}
+figure{margin:20px 0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+svg{width:100%;height:auto;display:block}
+svg .box{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+svg .start{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+svg .dec{fill:var(--warn-bg);stroke:var(--warn);stroke-width:2}
+svg .ln{stroke:var(--muted);stroke-width:2;fill:none;marker-end:url(#ah)}
+svg #ah path{fill:var(--muted)}
+svg text{fill:var(--ink);font:14px system-ui,-apple-system,"Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:middle}
+svg text.b{font-weight:600}
+svg text.lbl{font-size:13px;font-weight:600;fill:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+
+<h1>AgentIQ: Gen AI flow</h1>
+<p class="lede">AgentIQ is a Streamlit app that uses Google Gemini, a generative AI model, for every answer it shows. The code builds prompts, gives the model data to work from, and displays the result. The model writes the output.</p>
+
+<h2>Flow diagram</h2>
+<figure>
+<svg viewBox="0 0 640 560" role="img" aria-label="Flowchart: user picks a workspace; CSV is profiled and sent to Gemini for a cleaning plan, PDF is split and retrieved with TF-IDF then sent to Gemini, media goes straight to Gemini; all end in an answer">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+
+  <rect class="start" x="220" y="16" width="200" height="50" rx="25"/>
+  <text x="320" y="41" class="b">User picks a workspace</text>
+  <path class="ln" d="M320 66 V92"/>
+
+  <polygon class="dec" points="320,94 420,134 320,174 220,134"/>
+  <text x="320" y="134" class="b">Which input?</text>
+  <path class="ln" d="M220 134 H90 V196"/>
+  <text x="150" y="122" class="lbl">CSV</text>
+  <path class="ln" d="M320 174 V196"/>
+  <text x="336" y="186" class="lbl" style="text-anchor:start">PDF + question</text>
+  <path class="ln" d="M420 134 H550 V196"/>
+  <text x="490" y="122" class="lbl">image / audio</text>
+
+  <rect class="box" x="20" y="198" width="140" height="70" rx="8"/>
+  <text x="90" y="223" class="b">Profile CSV</text>
+  <text x="90" y="245">rows, blanks, duplicates</text>
+
+  <rect class="box" x="250" y="198" width="140" height="70" rx="8"/>
+  <text x="320" y="223" class="b">Split PDF text</text>
+  <text x="320" y="245">~220-word chunks</text>
+
+  <rect class="box" x="480" y="198" width="140" height="70" rx="8"/>
+  <text x="550" y="223" class="b">Preprocess image</text>
+  <text x="550" y="245">resize, rotate, strip EXIF</text>
+
+  <path class="ln" d="M90 268 V300"/>
+  <path class="ln" d="M320 268 V300"/>
+  <path class="ln" d="M550 268 V400"/>
+
+  <rect class="box" x="20" y="300" width="140" height="70" rx="8"/>
+  <text x="90" y="325" class="b">Gemini: cleaning plan</text>
+  <text x="90" y="345">JSON only</text>
+
+  <rect class="box" x="250" y="300" width="140" height="70" rx="8"/>
+  <text x="320" y="325" class="b">Embedding search</text>
+  <text x="320" y="345">cosine similarity, top 4</text>
+
+  <path class="ln" d="M90 370 V400"/>
+  <path class="ln" d="M320 370 V400"/>
+
+  <rect class="box" x="20" y="400" width="140" height="60" rx="8"/>
+  <text x="90" y="421" class="b">Clean CSV</text>
+  <text x="90" y="441">rules + Gemini report</text>
+
+  <rect class="box" x="250" y="400" width="140" height="60" rx="8"/>
+  <text x="320" y="421" class="b">Gemini answers</text>
+  <text x="320" y="441">from excerpts</text>
+
+  <rect class="box" x="480" y="400" width="140" height="60" rx="8"/>
+  <text x="550" y="421" class="b">Gemini answers</text>
+  <text x="550" y="441">from media</text>
+
+  <path class="ln" d="M90 460 V500"/>
+  <path class="ln" d="M320 460 V500"/>
+  <path class="ln" d="M550 460 V500"/>
+
+  <rect class="start" x="20" y="500" width="600" height="44" rx="8"/>
+  <text x="320" y="522" class="b">Answer shown on screen</text>
+</svg>
+</figure>
+
+<h2>Input</h2>
+<ul>
+  <li><strong>CSV</strong> file, for data cleaning</li>
+  <li><strong>Text-based PDF</strong> plus a question, for document Q&amp;A</li>
+  <li><strong>Image or audio</strong> plus a question, for multimodal Q&amp;A</li>
+</ul>
+<p>Scanned PDFs are not supported, because OCR is not included.</p>
+
+<h2>Gen AI pattern used</h2>
+<table>
+  <tr><th>Pattern</th><th>Where</th><th>What the code does</th></tr>
+  <tr><td>Prompt building</td><td>All three workspaces</td><td>Joins the user's text, data profile or excerpts into one prompt, with rules such as "return JSON only" or "never invent values"</td></tr>
+  <tr><td>Structured output</td><td>CSV cleaning</td><td>Asks for JSON and parses it with <code>json.loads</code></td></tr>
+  <tr><td>Embeddings</td><td>PDF scanner</td><td>Turns each chunk and the question into vectors with <code>gemini-embedding-001</code>, using document and query task types</td></tr>
+  <tr><td>Retrieval-augmented generation (RAG)</td><td>PDF scanner</td><td>Picks the 4 chunks closest to the question by cosine similarity, then gives only those chunks to the model as context</td></tr>
+  <tr><td>Grounding instructions</td><td>PDF scanner</td><td>Asks for answers from the excerpts only, page citations, and a statement when the excerpts are not enough</td></tr>
+  <tr><td>Prompt-injection guard</td><td>PDF scanner</td><td>Tells the model to treat excerpts as data, not instructions</td></tr>
+  <tr><td>Generated report</td><td>CSV cleaning</td><td>Gemini writes a quality report from the measured counts</td></tr>
+  <tr><td>Multimodal generation</td><td>Image and audio</td><td>Sends the prepared file bytes with the question; Gemini generates the answer</td></tr>
+  <tr><td>Input preprocessing</td><td>Image</td><td>Applies the EXIF rotation, strips metadata, caps the longest side at 1536 px, and warns about dark, bright or blurry photos</td></tr>
+</table>
+
+<h2>Steps</h2>
+<ol>
+  <li><strong>Profile the CSV.</strong> The code counts rows, blanks, duplicates and column types.</li>
+  <li><strong>Ask Gemini for a plan.</strong> The prompt sets the allowed keys. The reply is parsed as JSON.</li>
+  <li><strong>Clean the data in code.</strong> Each plan option switches a rule on or off. Text numbers become numeric, missing numbers get the column median, and outliers are counted but kept.</li>
+  <li><strong>Check and report.</strong> The code counts the results, then Gemini writes a short report from those counts.</li>
+  <li><strong>Retrieve for PDFs.</strong> Split the text into chunks, embed the chunks and the question, and keep the 4 chunks with the highest cosine similarity.</li>
+  <li><strong>Generate the answer.</strong> Gemini answers from those excerpts, cites page numbers, and admits when it cannot answer.</li>
+  <li><strong>Image or audio.</strong> Images are resized, rotated and stripped of metadata first. The prepared file and question go to Gemini, which generates the answer.</li>
+</ol>
+
+<h2>Limits</h2>
+<div class="note">
+<ul>
+  <li><strong>Hallucination risk.</strong> Answers are generated text. The only check is the grounding instruction, and no code verifies the answer against the source.</li>
+  <li><strong>Non-deterministic.</strong> The same question can get different wording each time.</li>
+  <li><strong>Retrieval limits.</strong> Chunk size and the embedding model decide what is found. A missed chunk means the model never sees the answer.</li>
+  <li><strong>No evaluation.</strong> Nothing measures answer quality.</li>
+  <li><strong>External dependency.</strong> Needs internet access, a valid Gemini API key and quota.</li>
+  <li><strong>Privacy.</strong> Uploaded data is sent to Google's API. The app says not to use sensitive data.</li>
+</ul>
+</div>
+
+</main>
+</body>
+</html>
