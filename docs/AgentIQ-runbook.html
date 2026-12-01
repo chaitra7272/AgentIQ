@@ -69,6 +69,9 @@ ol li,ul li{margin:6px 0}
 <tr><td>Data pipeline on <code>sample.csv</code> (live Gemini)</td><td>Profiles the CSV, asks Gemini for a plan, cleans, validates, writes a report</td><td><span class="tag ok">6 rows in, 5 out; report written</span>. The blank-row bug below was found here.</td></tr>
 <tr><td>Index <code>small_farm_guide.pdf</code> (live Gemini)</td><td>Extracts text, chunks it, embeds the chunks, saves them</td><td><span class="tag ok">2 chunks, 3072-dimension vectors, saved</span></td></tr>
 <tr><td>Question: "When should groundnut be sown?" (live Gemini)</td><td>Embeds the question and ranks chunks by cosine similarity</td><td><span class="tag ok">page 2 score 0.7697; page 1 score 0.6223</span></td></tr>
+<tr><td>Dummy test: unrelated PDF and question "What is the capital of France?" (live Gemini)</td><td>Checks what the scanner returns when the document has nothing to do with the question</td><td><span class="tag ok">one chunk returned with similarity 0.53</span>. The app passes the best chunks to the model whatever their score; the evidence panel now shows each score so a weak match is visible.</td></tr>
+<tr><td>Dummy test: empty PDF (no text)</td><td>Checks the error path</td><td><span class="tag ok">clear message: "No extractable text…"</span></td></tr>
+<tr><td>Dummy test: header-only CSV</td><td>Checks an empty dataset</td><td><span class="tag ok">runs to the end, 0 rows out</span></td></tr>
 <tr><td>Image preparation and one multimodal call (live Gemini)</td><td>Prepares a 1200×900 test image, sends it to the model</td><td><span class="tag ok">prepared JPEG; model answered</span></td></tr>
 <tr><td><code>python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501</code></td><td>Starts the app on this machine only</td><td><span class="tag ok">HTTP 200 at http://127.0.0.1:8501</span></td></tr>
 </table>
