@@ -23,9 +23,29 @@ from media import prepare_image  # noqa: E402
 from retrieval import chunk_pages, top_k  # noqa: E402
 from uploads import file_route, validate_upload  # noqa: E402
 from agent_services import suggest_cleaning_plan  # noqa: E402
+from change_report import build_change_report_pdf  # noqa: E402
 
 
 class CleaningTests(unittest.TestCase):
+    def test_cleaning_demo_workbook_exercises_documented_changes(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'samples', 'cleaning_demo.xlsx')
+        frame = pd.read_excel(path, sheet_name=0, engine='openpyxl')
+        plan = {
+            'trim_whitespace': True, 'drop_empty_rows': True, 'drop_duplicates': True,
+            'numeric_fill_by_column': {
+                'age': 'median', 'monthly_spend_text': 'mean', 'assessment_score': 'median',
+            },
+            'categorical_fill_by_column': {'program': 'mode'},
+        }
+        cleaned, report = clean_frame(frame, plan)
+        self.assertEqual((len(frame), len(cleaned)), (15, 13))
+        self.assertIn('monthly_spend_text', report['converted'])
+        self.assertEqual(report['imputation_methods']['monthly_spend_text']['method'], 'mean')
+        self.assertEqual(report['imputation_methods']['age']['method'], 'median')
+        self.assertEqual(report['imputation_methods']['program']['method'], 'mode')
+        self.assertEqual(report['trimmed_by_column']['student_name'], 1)
+
     def test_trim_convert_dedupe(self):
         df = pd.DataFrame({'name': ['  Asha ', 'Ravi', None, 'Ravi', None],
                            'amount': ['1,200', '950', None, '950', '50000'],
@@ -44,6 +64,34 @@ class CleaningTests(unittest.TestCase):
         self.assertTrue(sanitize_plan(['bad'])['drop_duplicates'])
         self.assertTrue(sanitize_plan({'drop_duplicates': 'yes'})['drop_duplicates'])
         self.assertFalse(sanitize_plan({})['trim_whitespace'])
+
+    def test_mean_median_mode_and_dtype_conversion(self):
+        frame = pd.DataFrame({
+            'mean_text': ['10', '20', None, '30', '40'],
+            'median_value': [10.0, 30.0, np.nan, 50.0, 70.0],
+            'category': ['Data', 'Data', 'Data', None, 'AI'],
+        })
+        plan = {
+            'numeric_fill_by_column': {'mean_text': 'mean', 'median_value': 'median'},
+            'categorical_fill_by_column': {'category': 'mode'},
+        }
+        out, report = clean_frame(frame, plan)
+        self.assertEqual(float(out['mean_text'].iloc[2]), 25.0)
+        self.assertEqual(float(out['median_value'].iloc[2]), 40.0)
+        self.assertEqual(out['category'].iloc[3], 'Data')
+        self.assertIn('mean_text', report['converted'])
+        self.assertEqual(report['imputation_methods']['mean_text']['method'], 'mean')
+        self.assertEqual(report['imputation_methods']['median_value']['method'], 'median')
+        self.assertEqual(report['imputation_methods']['category']['method'], 'mode')
+
+    def test_change_report_is_pdf(self):
+        before = pd.DataFrame({'old': ['1', None]})
+        after = pd.DataFrame({'old': [1.0, 1.0]})
+        details = {
+            'converted_dtypes': {'old': {'before': 'object', 'after': 'float64'}},
+            'imputation_methods': {'old': {'method': 'mean', 'count': 1, 'value': 1.0}},
+        }
+        self.assertTrue(build_change_report_pdf('demo.csv', before, after, details).startswith(b'%PDF-'))
 
 
 class RetrievalTests(unittest.TestCase):
@@ -105,13 +153,23 @@ class UploadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'extension is .jpg'):
             validate_upload('wrong.jpg', image.getvalue())
 
+    def test_accepts_cleaning_demo_excel_workbook(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'samples', 'cleaning_demo.xlsx')
+        with open(path, 'rb') as source:
+            route, ext, _ = validate_upload('cleaning_demo.xlsx', source.read())
+        self.assertEqual((route, ext), ('csv', 'xlsx'))
+
 
 class GeminiServiceTests(unittest.TestCase):
     def test_cleaning_plan_is_sanitized(self):
         ai = Mock()
         ai.models.generate_content.return_value.text = '{"drop_duplicates": false, "trim_whitespace": true, "extra": true}'
         plan = suggest_cleaning_plan(ai, 'mock-model', {'rows': 2})
-        self.assertEqual(plan, {'trim_whitespace': True, 'drop_empty_rows': True, 'drop_duplicates': False})
+        self.assertEqual(plan, {
+            'trim_whitespace': True, 'drop_empty_rows': True, 'drop_duplicates': False,
+            'numeric_fill': 'median', 'categorical_fill': 'mode',
+            'numeric_fill_by_column': {}, 'categorical_fill_by_column': {},
+        })
         ai.models.generate_content.assert_called_once()
 
     def test_gemini_error_propagates_for_route_ui_to_display(self):

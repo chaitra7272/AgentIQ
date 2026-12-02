@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 
 LIMITS = {
     'csv': 25 * 1024 * 1024,
+    'xlsx': 25 * 1024 * 1024,
     'pdf': 50 * 1024 * 1024,
     'png': 10 * 1024 * 1024,
     'jpg': 10 * 1024 * 1024,
@@ -21,7 +22,7 @@ LIMITS = {
 MIME_TYPES = {
     'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
     'webp': 'image/webp', 'wav': 'audio/wav', 'mp3': 'audio/mpeg',
-    'mp4': 'video/mp4',
+    'mp4': 'video/mp4', 'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 }
 
 
@@ -29,7 +30,7 @@ def file_route(filename):
     ext = os.path.splitext(filename)[1].lower().lstrip('.')
     if ext not in LIMITS:
         raise ValueError(f'Unsupported file type: .{ext or "(none)"}')
-    if ext == 'csv':
+    if ext in ('csv', 'xlsx'):
         return 'csv'
     if ext == 'pdf':
         return 'pdf'
@@ -58,6 +59,18 @@ def validate_upload(filename, data):
             raise ValueError('The CSV file contains no tabular data.') from exc
         except pd.errors.ParserError as exc:
             raise ValueError(f'Could not parse CSV: {exc}') from exc
+    elif ext == 'xlsx':
+        try:
+            with pd.ExcelFile(io.BytesIO(data), engine='openpyxl') as workbook:
+                if not workbook.sheet_names:
+                    raise ValueError('The Excel workbook has no worksheets.')
+                preview = pd.read_excel(workbook, sheet_name=0, nrows=5)
+                if preview.empty or len(preview.columns) == 0:
+                    raise ValueError('The first worksheet has no tabular data.')
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f'Could not read Excel workbook: {exc}') from exc
     elif ext == 'pdf':
         if not data.startswith(b'%PDF-'):
             raise ValueError('The file extension is PDF, but the file header is invalid.')
@@ -86,4 +99,5 @@ def validate_upload(filename, data):
         raise ValueError('The MP3 file header is invalid.')
     elif ext == 'mp4' and (len(data) < 12 or data[4:8] != b'ftyp'):
         raise ValueError('The MP4 file header is invalid.')
-    return route, ext, MIME_TYPES.get(ext, 'text/csv' if ext == 'csv' else 'application/pdf')
+    default_mime = 'text/csv' if ext == 'csv' else 'application/pdf'
+    return route, ext, MIME_TYPES.get(ext, default_mime)

@@ -14,9 +14,11 @@ dependencies = [
     "numpy>=1.26",
     "pillow>=10,<12",
     "google-genai>=1.0,<2",
+    "openpyxl>=3.1,<4",
+    "reportlab>=4,<5",
 ]
 
 [tool.setuptools]
 # Listed explicitly: the folder also holds docs/, samples/ and tests/, which setuptools would
 # otherwise try to discover as packages.
-py-modules = ["app", "agent_services", "cleaning", "retrieval", "media", "store", "uploads"]
+py-modules = ["app", "agent_services", "change_report", "cleaning", "retrieval", "media", "store", "uploads"]

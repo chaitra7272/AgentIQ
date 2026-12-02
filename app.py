@@ -3,7 +3,7 @@ import pandas as pd
 import pymupdf
 from google import genai
 from google.genai import types
-import json, os
+import io, json, os
 
 from cleaning import sanitize_plan, clean_frame
 from agent_services import suggest_cleaning_plan
@@ -11,6 +11,7 @@ from retrieval import chunk_pages, embed_texts, top_k
 from media import prepare_image
 from store import doc_hash, load_document, save_document, save_query
 from uploads import validate_upload
+from change_report import build_change_report_pdf
 
 st.set_page_config(page_title='AgentIQ', page_icon='🤖', layout='wide')
 st.title('AgentIQ')
@@ -77,6 +78,53 @@ def clean_agent(df, logs, tick=lambda i: None, plan=None, profile=None):
     logs.append(('Reporting agent',report_text))
     return out,logs
 
+def show_cleaning_summary(logs):
+    entries = dict(logs)
+    profile = entries.get('Inspection agent', {})
+    plan = entries.get('Cleaning agent: selected tools', {})
+    details = entries.get('Cleaning steps', {})
+    metrics = entries.get('Validation agent', {})
+    report_text = entries.get('Reporting agent', '')
+
+    inspection = [
+        f"Inspected {profile.get('rows', 0)} rows and {len(profile.get('columns', []))} columns.",
+        f"Found {profile.get('duplicates', 0)} duplicate rows.",
+        f"Found {sum(profile.get('missing', {}).values())} missing cells across {sum(v > 0 for v in profile.get('missing', {}).values())} columns.",
+    ]
+    st.markdown('### Agent summaries')
+    with st.expander('Inspection agent', expanded=True):
+        st.markdown('\n'.join(f'- {item}' for item in inspection))
+        st.markdown('**Methods:** `DataFrame.isna().sum()`, `DataFrame.duplicated()`, `DataFrame.dtypes`.')
+
+    clean_bullets = list(details.get('steps', [])) or ['No cleaning transformations were needed.']
+    with st.expander('Cleaning agent', expanded=True):
+        st.markdown('\n'.join(f'- {item}' for item in clean_bullets))
+        st.markdown(f"- **Null-fill choices:** numeric `{plan.get('numeric_fill', 'median')}`; categorical `{plan.get('categorical_fill', 'mode')}`.")
+        methods = []
+        if details.get('trimmed_values'): methods.append('`Series.map(str.strip)`')
+        if details.get('empty_rows_removed'): methods.append('`DataFrame.dropna(how="all")`')
+        if details.get('duplicates_removed'): methods.append('`DataFrame.drop_duplicates()`')
+        if details.get('converted'): methods.append('`pandas.to_numeric()`')
+        for item in details.get('imputation_methods', {}).values():
+            methods.append(f"`Series.{item['method']}()`")
+        if details.get('outliers'): methods.append('IQR (Tukey fences), report only')
+        st.markdown('**Methods used:** ' + (', '.join(dict.fromkeys(methods)) if methods else 'No transformation methods were applied.'))
+
+    missing_after = sum(metrics.get('remaining_missing', {}).values())
+    validation = [
+        f"Rows: {metrics.get('original_rows', 0)} -> {metrics.get('cleaned_rows', 0)}.",
+        f"Duplicate rows remaining: {metrics.get('remaining_duplicates', 0)}.",
+        f"Missing cells remaining: {missing_after}.",
+        f"Outliers flagged (not removed): {sum(metrics.get('outlier_counts', {}).values())}.",
+    ]
+    with st.expander('Validation agent', expanded=True):
+        st.markdown('\n'.join(f'- {item}' for item in validation))
+        st.markdown('**Methods:** `DataFrame.duplicated()`, `DataFrame.isna().sum()`, IQR outlier count.')
+
+    with st.expander('Reporting agent', expanded=False):
+        st.markdown('\n'.join(f'- {line.strip()}' for line in str(report_text).splitlines() if line.strip()))
+        st.markdown('**Method:** Gemini summarized measured validation metrics.')
+
 def index_document(data, api_key, name, tick=lambda i: None, chunk_words=220, overlap_words=40):
     """Return cached/indexed chunks keyed by file bytes and chunk settings."""
     cache_salt=f'chunk_words={chunk_words};overlap_words={overlap_words}'.encode()
@@ -98,7 +146,7 @@ def index_document(data, api_key, name, tick=lambda i: None, chunk_words=220, ov
 
 if page=='Workspace':
     st.header('AgentIQ workspace')
-    f=st.file_uploader('Upload a file', type=['csv','pdf','png','jpg','jpeg','webp','wav','mp3','mp4'], max_upload_size=50)
+    f=st.file_uploader('Upload a file', type=['csv','xlsx','pdf','png','jpg','jpeg','webp','wav','mp3','mp4'], max_upload_size=50)
     q=st.text_area('Question or task', placeholder='Ask about a PDF or media file, or review a cleaning plan for your CSV.', height=90)
     if f:
         data=f.getvalue()
@@ -112,7 +160,8 @@ if page=='Workspace':
         if route=='csv':
             st.caption('CSV route: inspect -> review plan -> preview -> apply')
             try:
-                df=pd.read_csv(__import__('io').BytesIO(data))
+                df=(pd.read_excel(io.BytesIO(data), sheet_name=0, engine='openpyxl')
+                    if ext=='xlsx' else pd.read_csv(io.BytesIO(data)))
                 if df.empty or len(df.columns)==0:
                     raise ValueError('The CSV has no data rows or columns.')
                 st.dataframe(df.head(20), use_container_width=True)
@@ -133,18 +182,51 @@ if page=='Workspace':
                         'trim_whitespace':st.checkbox('Trim text whitespace',value=suggested['trim_whitespace'],key=state_key+'_trim'),
                         'drop_empty_rows':st.checkbox('Remove fully empty rows',value=suggested['drop_empty_rows'],key=state_key+'_empty'),
                         'drop_duplicates':st.checkbox('Remove duplicate rows',value=suggested['drop_duplicates'],key=state_key+'_dupes'),
+                        'numeric_fill':suggested['numeric_fill'],
+                        'categorical_fill':suggested['categorical_fill'],
+                        'numeric_fill_by_column':{},
+                        'categorical_fill_by_column':{},
                     }
+                    probe_plan={**plan,'numeric_fill':'none','categorical_fill':'none'}
+                    probe,probe_report=clean_frame(df,probe_plan)
+                    with st.expander('Choose null-filling methods',expanded=True):
+                        for column in probe_report['numeric_columns']:
+                            if int(probe[column].isna().sum())>0 and probe[column].notna().any():
+                                default=plan['numeric_fill']
+                                options=['mean','median','none']
+                                plan['numeric_fill_by_column'][column]=st.selectbox(
+                                    f'{column} (numeric)',options,index=options.index(default),key=state_key+'_fill_num_'+column)
+                        for column in probe_report['categorical_columns']:
+                            if int(probe[column].isna().sum())>0 and probe[column].notna().any():
+                                options=['mode','none']
+                                default=plan['categorical_fill']
+                                plan['categorical_fill_by_column'][column]=st.selectbox(
+                                    f'{column} (category)',options,index=options.index(default),key=state_key+'_fill_cat_'+column)
                     preview,preview_report=clean_frame(df,plan)
                     before,after=st.columns(2)
                     before.metric('Rows before',len(df)); after.metric('Preview rows after',len(preview),delta=len(preview)-len(df))
-                    with st.expander('Suggested plan and measured preview',expanded=True):
-                        st.write('Gemini suggestion'); st.json(suggested)
-                        st.write('Selected plan'); st.json(plan)
-                        st.write('Preview actions'); st.json(preview_report)
+                    with st.expander('Cleaning preview',expanded=True):
+                        st.markdown('**Suggested options**')
+                        suggestion_lines=[f"- {label}: {'yes' if suggested[key] else 'no'}" for key,label in (
+                            ('trim_whitespace','Trim whitespace'),('drop_empty_rows','Remove empty rows'),('drop_duplicates','Remove duplicates'))]
+                        suggestion_lines.extend([
+                            f"- Default numeric fill: {suggested['numeric_fill']}",
+                            f"- Default categorical fill: {suggested['categorical_fill']}",
+                        ])
+                        st.markdown('\n'.join(suggestion_lines))
+                        st.markdown('**Changes in this preview**')
+                        preview_lines=preview_report['steps'] or ['No transformations selected or required.']
+                        st.markdown('\n'.join(f'- {line}' for line in preview_lines))
+                        if preview_report['converted_dtypes']:
+                            dtype_lines=[f"- {col}: {info['before']} -> {info['after']}" for col,info in preview_report['converted_dtypes'].items()]
+                            st.markdown('**Dtype conversions**\n'+'\n'.join(dtype_lines))
+                        if preview_report['imputation_methods']:
+                            fill_lines=[f"- {col}: {info['method']} filled {info['count']} cell(s) with {info['value']}" for col,info in preview_report['imputation_methods'].items()]
+                            st.markdown('**Null filling**\n'+'\n'.join(fill_lines))
                         st.dataframe(preview.head(20),use_container_width=True)
                     if st.button('Apply selected plan and create report',type='primary'):
                         try:
-                            with st.spinner('Applying the reviewed plan and preparing the quality report?'):
+                            with st.spinner('Applying the reviewed plan and preparing the quality report...'):
                                 out,logs=clean_agent(df,[],plan=plan,profile=state['profile'])
                             state['result']=(out,logs,plan.copy())
                             st.session_state[state_key]=state
@@ -152,13 +234,12 @@ if page=='Workspace':
                     if state.get('result') and state['result'][2]==plan:
                         out,logs,_=state['result']
                         st.markdown('#### Completed results')
+                        show_cleaning_summary(logs)
                         st.dataframe(out,use_container_width=True)
-                        for name,result in logs:
-                            with st.expander(name):
-                                st.json(result) if isinstance(result,dict) else st.write(result)
                         st.download_button('Download cleaned CSV',out.to_csv(index=False),'cleaned.csv','text/csv')
-                        report={'file':f.name,'before_rows':len(df),'after_rows':len(out),'selected_plan':plan,'preview_report':preview_report,'remaining_missing':out.isna().sum().to_dict()}
-                        st.download_button('Download change report',json.dumps(report,indent=2,default=str),'cleaning-report.json','application/json')
+                        cleaning_details=dict(logs).get('Cleaning steps',preview_report)
+                        pdf=build_change_report_pdf(f.name,df,out,cleaning_details)
+                        st.download_button('Download change report PDF',pdf,'cleaning-change-report.pdf','application/pdf')
                     elif state.get('result'):
                         st.info('Cleaning choices changed after the last apply. Apply the current choices to refresh the result.')
             except Exception as exc: st.error(f'Could not read CSV: {exc}')

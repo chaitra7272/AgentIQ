@@ -11,7 +11,8 @@ def suggest_cleaning_plan(ai, model, profile):
     prompt = (
         'Choose a conservative cleaning plan for this dataset profile. Return JSON only. '
         'Never invent values. Allowed keys: drop_duplicates (boolean), '
-        'trim_whitespace (boolean), drop_empty_rows (boolean). Profile: '
+        'trim_whitespace (boolean), drop_empty_rows (boolean), numeric_fill (mean, median, or none), '
+        'categorical_fill (mode or none). Column-specific fill choices are reviewed by the user. Profile: '
         + json.dumps(profile, default=str)
     )
     response = ai.models.generate_content(
